@@ -19,6 +19,10 @@ export function installSceneEngine(sceneSelector) {
     const n = parseFloat(v);
     return Number.isFinite(n) ? n : d;
   };
+  // data-anim* values are read with surrounding whitespace removed.
+  const clean = (v) => (v == null ? v : String(v).trim());
+  // True when a numeric attribute is present but has no leading number.
+  const badNum = (v) => v != null && !Number.isFinite(parseFloat(v));
   // Space-separated attribute values ("from to"): surrounding whitespace is
   // ignored and any run of whitespace separates values, so " 0.8", "0.8 " and
   // "9   -1.6" read the same as their trimmed form.
@@ -85,13 +89,13 @@ export function installSceneEngine(sceneSelector) {
   };
 
   const specOf = (el) => {
-    const preset = PRESETS[el.dataset.anim] || {};
+    const preset = PRESETS[clean(el.dataset.anim)] || {};
     const spec = { ...preset };
     spec.delay = Math.max(0, num(el.dataset.animDelay, 0));
     spec.dur = num(el.dataset.animDuration, 0.6); // <= 0 handled at render time (instant)
-    spec.ease = el.dataset.animEase || "outCubic";
-    spec.base = el.dataset.animBase || "";
-    if (el.dataset.animDistance != null) {
+    spec.ease = clean(el.dataset.animEase) || "outCubic";
+    spec.base = clean(el.dataset.animBase) || "";
+    if (el.dataset.animDistance != null && !badNum(el.dataset.animDistance)) {
       const d = num(el.dataset.animDistance, 0);
       if (spec.x) spec.x = [Math.sign(spec.x[0]) * d, 0];
       if (spec.y) spec.y = [Math.sign(spec.y[0]) * d, 0];
@@ -239,17 +243,28 @@ export function installSceneEngine(sceneSelector) {
       ...scene.querySelectorAll("[data-anim]"),
     ];
     for (const el of animatedElements) {
-      if (!PRESETS[el.dataset.anim]) warnings.push(`unknown data-anim="${el.dataset.anim}"`);
-      if (el.dataset.animEase && !EASES[el.dataset.animEase]) {
+      const anim = clean(el.dataset.anim);
+      if (!PRESETS[anim]) warnings.push(`unknown data-anim="${el.dataset.anim}"`);
+      if (clean(el.dataset.animEase) && !EASES[clean(el.dataset.animEase)]) {
         warnings.push(`unknown data-anim-ease="${el.dataset.animEase}" (falling back to outCubic)`);
       }
-      if (el.dataset.anim === "highlight" && !parseColor(el.dataset.animColor)) {
+      if (anim === "highlight" && !parseColor(el.dataset.animColor)) {
         warnings.push(`highlight without a valid data-anim-color is a no-op`);
       }
       for (const [key, name] of [["animScale", "data-anim-scale"], ["animRotate", "data-anim-rotate"]]) {
         const v = el.dataset[key];
         if (v != null && !pair(v)) warnings.push(`invalid ${name}="${v}" (expected "from" or "from to" numbers; ignored)`);
       }
+      for (const [key, name] of [["animDelay", "data-anim-delay"], ["animDuration", "data-anim-duration"], ["animDistance", "data-anim-distance"]]) {
+        if (badNum(el.dataset[key])) warnings.push(`invalid ${name}="${el.dataset[key]}" (expected a number; using the default)`);
+      }
+    }
+    const staggerContainers = [
+      ...(scene.matches("[data-anim-stagger]") ? [scene] : []),
+      ...scene.querySelectorAll("[data-anim-stagger]"),
+    ];
+    for (const el of staggerContainers) {
+      if (badNum(el.dataset.animStagger)) warnings.push(`invalid data-anim-stagger="${el.dataset.animStagger}" (expected a number; using the default)`);
     }
   }
 

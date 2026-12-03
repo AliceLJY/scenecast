@@ -435,6 +435,40 @@ test("an unreadable data-anim-scale / data-anim-rotate warns and falls back to t
   });
 });
 
+test("other data-anim values are read with surrounding whitespace removed (preset name, ease, numbers)", () => {
+  const el = h("p", { "data-anim": " fade-up ", "data-anim-ease": " linear\n", "data-anim-duration": " 1 ", "data-anim-delay": "\t0 ", "data-anim-distance": " 10 " });
+  const hl = h("em", { "data-anim": "highlight ", "data-anim-color": " #ff0000 ", "data-anim-duration": "0" });
+  run([scene(el, hl)], ({ info, sc }) => {
+    assert.deepEqual(info.warnings, []);
+    sc.init(0);
+    assert.equal(el.style.transform, "translate(0px, 10px)");
+    sc.render(0, 0.5);
+    assert.equal(el.style.opacity, "0.5", "linear ease, 1s duration");
+    assert.equal(hl.style.color, "rgb(255, 0, 0)");
+  });
+});
+
+test("an unreadable number in data-anim-delay / -duration / -distance / -stagger warns and uses the default instead of 0", () => {
+  const slide = h("p", { "data-anim": "fade-up", "data-anim-distance": "far", "data-anim-delay": "soon", "data-anim-duration": "slow" });
+  const kids = [h("p", { "data-anim": "fade", "data-anim-ease": "linear", "data-anim-duration": "1" }), h("p", { "data-anim": "fade", "data-anim-ease": "linear", "data-anim-duration": "1" })];
+  const container = h("div", { "data-anim-stagger": "x" }, ...kids);
+  run([scene(slide, container)], ({ info, sc }) => {
+    assert.deepEqual(info.warnings, [
+      'invalid data-anim-delay="soon" (expected a number; using the default)',
+      'invalid data-anim-duration="slow" (expected a number; using the default)',
+      'invalid data-anim-distance="far" (expected a number; using the default)',
+      'invalid data-anim-stagger="x" (expected a number; using the default)',
+    ]);
+    sc.init(0);
+    assert.equal(slide.style.transform, "translate(0px, 28px)", "preset distance, not 0");
+    sc.render(0, 0.6); // default delay 0 + default duration 0.6
+    assert.equal(slide.style.opacity, "1");
+    sc.render(0, 0.5);
+    assert.equal(kids[0].style.opacity, "0.5");
+    assert.equal(kids[1].style.opacity, "0.4", "default stagger step 0.1");
+  });
+});
+
 // ------------------------------------------------- scenes / validation scan
 
 test("scene count, unknown data-anim warnings, and out-of-range indexes", () => {

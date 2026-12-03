@@ -19,6 +19,13 @@ export function installSceneEngine(sceneSelector) {
     const n = parseFloat(v);
     return Number.isFinite(n) ? n : d;
   };
+  // Space-separated attribute values ("from to"): surrounding whitespace is
+  // ignored and any run of whitespace separates values, so " 0.8", "0.8 " and
+  // "9   -1.6" read the same as their trimmed form.
+  const words = (v) => {
+    const s = String(v).trim();
+    return s ? s.split(/\s+/) : [];
+  };
 
   const EASES = {
     linear: (p) => p,
@@ -84,11 +91,11 @@ export function installSceneEngine(sceneSelector) {
     }
     // optional extra channels, usable on top of any preset
     if (el.dataset.animRotate != null) {
-      const p = el.dataset.animRotate.split(/\s+/).map(Number);
+      const p = words(el.dataset.animRotate).map(Number);
       spec.rotate = p.length >= 2 ? [p[0], p[1]] : [p[0] || 0, 0];
     }
     if (el.dataset.animScale != null) {
-      const p = el.dataset.animScale.split(/\s+/).map(Number);
+      const p = words(el.dataset.animScale).map(Number);
       spec.scale = p.length >= 2 ? [p[0], p[1]] : [p[0], 1];
     }
     return spec;

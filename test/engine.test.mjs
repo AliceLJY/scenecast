@@ -353,7 +353,7 @@ test("data-anim-rotate and data-anim-scale accept \"from to\" and \"from\" forms
   });
 });
 
-test("SUSPECTED BUG: leading whitespace in data-anim-scale shifts the values (\" 0.8\" ends at 80% size)", { todo: "engine.mjs:91 splits without trim(); [\"\", \"0.8\"] is read as from 0 to 0.8" }, () => {
+test("leading whitespace in data-anim-scale is ignored (\" 0.8\" still ends at scale(1))", () => {
   const el = h("p", { "data-anim": "fade", "data-anim-scale": " 0.8" });
   run([scene(el)], ({ sc }) => {
     sc.init(0);
@@ -362,12 +362,40 @@ test("SUSPECTED BUG: leading whitespace in data-anim-scale shifts the values (\"
   });
 });
 
-test("SUSPECTED BUG: leading whitespace in data-anim-rotate shifts the values (\" 9 -1.6\" ends at 9deg)", { todo: "engine.mjs:87, same cause as data-anim-scale" }, () => {
+test("leading whitespace in data-anim-rotate is ignored (\" 9 -1.6\" still ends at -1.6deg)", () => {
   const el = h("p", { "data-anim": "fade", "data-anim-rotate": " 9 -1.6" });
   run([scene(el)], ({ sc }) => {
     sc.init(0);
     sc.render(0, 10);
     near(/rotate\((.+)deg\)/.exec(el.style.transform)[1], -1.6);
+  });
+});
+
+test("trailing whitespace in data-anim-scale is ignored (\"0.8 \" ends at scale(1), not scale(0))", () => {
+  const el = h("p", { "data-anim": "fade", "data-anim-scale": "0.8 " });
+  run([scene(el)], ({ info, sc }) => {
+    assert.deepEqual(info.warnings, []);
+    sc.init(0);
+    assert.equal(el.style.transform, "scale(0.8)");
+    sc.render(0, 10);
+    assert.equal(el.style.transform, "scale(1)");
+  });
+});
+
+test("rotate/scale values with whitespace on both sides and runs of spaces, tabs or newlines in between parse like the trimmed value", () => {
+  const rot = h("p", { "data-anim": "fade", "data-anim-rotate": "\t 9 \n  -1.6  " });
+  const scl = h("p", { "data-anim": "fade", "data-anim-scale": "  2 \t\t 1.5\n" });
+  const rotOne = h("p", { "data-anim": "fade", "data-anim-rotate": " 12 " });
+  run([scene(rot, scl, rotOne)], ({ info, sc }) => {
+    assert.deepEqual(info.warnings, []);
+    sc.init(0);
+    assert.equal(rot.style.transform, "rotate(9deg)");
+    assert.equal(scl.style.transform, "scale(2)");
+    assert.equal(rotOne.style.transform, "rotate(12deg)");
+    sc.render(0, 10);
+    near(/rotate\((.+)deg\)/.exec(rot.style.transform)[1], -1.6);
+    assert.equal(scl.style.transform, "scale(1.5)");
+    assert.equal(rotOne.style.transform, "rotate(0deg)");
   });
 });
 

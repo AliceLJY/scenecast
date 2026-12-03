@@ -399,12 +399,39 @@ test("rotate/scale values with whitespace on both sides and runs of spaces, tabs
   });
 });
 
-test("SUSPECTED BUG: a non-numeric data-anim-scale writes scale(NaN) silently, which makes the browser drop the whole transform", { todo: "engine.mjs:90-92 has no validation and no warning; fade-up's slide is lost along with the scale" }, () => {
+test("a non-numeric data-anim-scale does not write scale(NaN) silently", () => {
   const el = h("p", { "data-anim": "fade-up", "data-anim-scale": "big" });
   run([scene(el)], ({ info, sc }) => {
+    assert.deepEqual(info.warnings, ['invalid data-anim-scale="big" (expected "from" or "from to" numbers; ignored)']);
     sc.init(0);
-    const silent = !/NaN/.test(el.style.transform) || info.warnings.length > 0;
-    assert.ok(silent, `transform "${el.style.transform}" with no warning`);
+    assert.equal(el.style.transform, "translate(0px, 28px)", "the slide is kept, the bad scale is dropped");
+    sc.render(0, 10);
+    assert.equal(el.style.transform, "translate(0px, 0px)");
+  });
+});
+
+test("an unreadable data-anim-scale / data-anim-rotate warns and falls back to the default (preset value or no extra channel)", () => {
+  const zoom = h("p", { "data-anim": "zoom-in", "data-anim-scale": "0.8 x" });
+  const empty = h("p", { "data-anim": "fade", "data-anim-scale": "  " });
+  const word = h("p", { "data-anim": "fade", "data-anim-rotate": "abc" });
+  const half = h("p", { "data-anim": "fade", "data-anim-rotate": "9 x" });
+  const three = h("p", { "data-anim": "fade", "data-anim-rotate": "1 2 3" });
+  run([scene(zoom, empty, word, half, three)], ({ info, sc }) => {
+    assert.deepEqual(info.warnings, [
+      'invalid data-anim-scale="0.8 x" (expected "from" or "from to" numbers; ignored)',
+      'invalid data-anim-scale="  " (expected "from" or "from to" numbers; ignored)',
+      'invalid data-anim-rotate="abc" (expected "from" or "from to" numbers; ignored)',
+      'invalid data-anim-rotate="9 x" (expected "from" or "from to" numbers; ignored)',
+      'invalid data-anim-rotate="1 2 3" (expected "from" or "from to" numbers; ignored)',
+    ]);
+    sc.init(0);
+    assert.equal(zoom.style.transform, "scale(0.6)", "zoom-in keeps its own scale");
+    for (const el of [empty, word, half, three]) {
+      assert.equal(el.style.transform, undefined, "no transform is written");
+      assert.equal(el.style.opacity, "0");
+    }
+    sc.render(0, 10);
+    assert.equal(zoom.style.transform, "scale(1)");
   });
 });
 

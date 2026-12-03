@@ -26,6 +26,13 @@ export function installSceneEngine(sceneSelector) {
     const s = String(v).trim();
     return s ? s.split(/\s+/) : [];
   };
+  // data-anim-rotate / data-anim-scale: "from" or "from to" numbers. Anything
+  // else is null; the scan below warns about it and specOf ignores it, so the
+  // element keeps its preset's value instead of animating to NaN or 0.
+  const pair = (v) => {
+    const p = words(v).map(Number);
+    return p.length >= 1 && p.length <= 2 && p.every(Number.isFinite) ? p : null;
+  };
 
   const EASES = {
     linear: (p) => p,
@@ -90,14 +97,10 @@ export function installSceneEngine(sceneSelector) {
       if (spec.y) spec.y = [Math.sign(spec.y[0]) * d, 0];
     }
     // optional extra channels, usable on top of any preset
-    if (el.dataset.animRotate != null) {
-      const p = words(el.dataset.animRotate).map(Number);
-      spec.rotate = p.length >= 2 ? [p[0], p[1]] : [p[0] || 0, 0];
-    }
-    if (el.dataset.animScale != null) {
-      const p = words(el.dataset.animScale).map(Number);
-      spec.scale = p.length >= 2 ? [p[0], p[1]] : [p[0], 1];
-    }
+    const rotate = el.dataset.animRotate != null ? pair(el.dataset.animRotate) : null;
+    if (rotate) spec.rotate = rotate.length === 2 ? rotate : [rotate[0], 0];
+    const scale = el.dataset.animScale != null ? pair(el.dataset.animScale) : null;
+    if (scale) spec.scale = scale.length === 2 ? scale : [scale[0], 1];
     return spec;
   };
 
@@ -242,6 +245,10 @@ export function installSceneEngine(sceneSelector) {
       }
       if (el.dataset.anim === "highlight" && !parseColor(el.dataset.animColor)) {
         warnings.push(`highlight without a valid data-anim-color is a no-op`);
+      }
+      for (const [key, name] of [["animScale", "data-anim-scale"], ["animRotate", "data-anim-rotate"]]) {
+        const v = el.dataset[key];
+        if (v != null && !pair(v)) warnings.push(`invalid ${name}="${v}" (expected "from" or "from to" numbers; ignored)`);
       }
     }
   }

@@ -105,6 +105,8 @@ await renderHtmlToVideo({ input: "deck.html", output: "out.mp4" });
 | `data-anim-color` | — | `highlight` 的目标颜色（hex 或 `rgb()`） |
 | `data-anim-base` | — | 要保留的 transform，例如 `translateX(-50%)` |
 
+数值类属性读不出来时（如 `data-anim-duration="slow"`）会打印告警，并使用默认值（`data-anim-distance` 则用预设值）。想关掉滑入距离必须写 `0`：留空或写 `none` 不再表示不位移。
+
 ### 错时入场（stagger）
 
 在容器上加 `data-anim-stagger`，它的**直接子元素**会依次入场，每个按给定步长（秒，`0.15`、`0.15s` 或 `150ms`）错开。一个子元素和它内部的动画元素作为一组一起动：

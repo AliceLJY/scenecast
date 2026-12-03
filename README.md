@@ -105,6 +105,8 @@ Modifiers (all optional):
 | `data-anim-color` | — | target color for `highlight` (hex or `rgb()`) |
 | `data-anim-base` | — | a transform to keep, e.g. `translateX(-50%)` |
 
+A numeric attribute whose value can't be read (e.g. `data-anim-duration="slow"`) prints a warning and falls back to the default (or the preset, for `data-anim-distance`). To turn the slide distance off, write `0`: an empty value or `none` no longer means "no slide".
+
 ### Stagger
 
 Put `data-anim-stagger` on a container; its **direct children** enter in sequence, each offset by the step (seconds; `0.15`, `0.15s` or `150ms`). A child and any animated elements inside it move together as one unit:

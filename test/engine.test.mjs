@@ -353,12 +353,24 @@ test("hex colors: every digit must be hex, with or without #, upper or lower cas
   });
 });
 
-test("SUSPECTED BUG: percentage rgb() is read as 0-255 numbers (\"rgb(100% 0% 0%)\" becomes rgb(100, 0, 0))", { todo: "engine.mjs:57 parseFloat drops the % sign; valid CSS red ends up dark red" }, () => {
+test("percentage rgb() is read as a share of 255 (\"rgb(100% 0% 0%)\" is red, not rgb(100, 0, 0))", () => {
   const el = h("em", { "data-anim": "highlight", "data-anim-color": "rgb(100% 0% 0%)" });
   run([scene(el)], ({ sc }) => {
     sc.init(0);
     sc.render(0, 10);
     assert.equal(el.style.color, "rgb(255, 0, 0)");
+  });
+});
+
+test("percentage channels work in comma syntax and mixed with an alpha", () => {
+  const ease = { "data-anim-duration": "0" };
+  const comma = h("em", { "data-anim": "highlight", "data-anim-color": "rgba(0%, 50%, 100%, 0.5)", ...ease });
+  const slash = h("em", { "data-anim": "highlight", "data-anim-color": "rgb(20% 40% 60% / 50%)", ...ease });
+  run([scene(comma, slash)], ({ info, sc }) => {
+    assert.deepEqual(info.warnings, []);
+    sc.init(0);
+    assert.equal(comma.style.color, "rgb(0, 128, 255)");
+    assert.equal(slash.style.color, "rgb(51, 102, 153)");
   });
 });
 

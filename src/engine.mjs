@@ -66,13 +66,16 @@ export function installSceneEngine(sceneSelector) {
 
   const warnings = [];
 
-  // Accepts rgb()/rgba() (comma or modern space syntax) and #rgb / #rrggbb.
+  // Accepts rgb()/rgba() (comma or modern space syntax, numbers or percentages)
+  // and #rgb / #rrggbb.
   const parseColor = (str) => {
     if (!str) return null;
     const s = str.trim();
     const rgb = s.match(/rgba?\(([^)]+)\)/i);
     if (rgb) {
-      const parts = rgb[1].split(/[\s,/]+/).map(parseFloat).filter((n) => !Number.isNaN(n));
+      // A channel may be a number (0-255) or a percentage (100% = 255).
+      const channel = (tok) => (tok.endsWith("%") ? (parseFloat(tok) * 255) / 100 : parseFloat(tok));
+      const parts = rgb[1].trim().split(/[\s,/]+/).map(channel).filter((n) => !Number.isNaN(n));
       if (parts.length >= 3) return [parts[0], parts[1], parts[2]];
       return null;
     }

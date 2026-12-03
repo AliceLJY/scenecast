@@ -1,0 +1,410 @@
+// Animation engine (src/engine.mjs). It normally runs inside Chromium via
+// page.evaluate(); here it runs under Node against test/support/fake-dom.mjs,
+// so these tests need no browser. They cover how the engine reads the deck's
+// data-* attributes (the only "input" a deck author gives it) and what each
+// element looks like at a given virtual time.
+//
+// Tests marked { todo } pin suspected bugs: they assert the behaviour the
+// README / code comments promise, currently fail, and are reported as TODO
+// (not as failures) by node --test. See the PR description for details.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { installSceneEngine } from "../src/engine.mjs";
+import { h, computed, installFakeDom } from "./support/fake-dom.mjs";
+
+function run(scenes, fn) {
+  const body = h("body", {}, ...scenes);
+  const uninstall = installFakeDom(body);
+  try {
+    const info = installSceneEngine("[data-scene]");
+    return fn({ info, sc: globalThis.window.__scenecast });
+  } finally {
+    uninstall();
+  }
+}
+
+const scene = (...children) => h("section", { "data-scene": "" }, ...children);
+const near = (actual, expected, msg) => assert.ok(Math.abs(Number(actual) - expected) < 1e-9, `${msg ?? ""} expected ${expected}, got ${actual}`);
+
+// ---------------------------------------------------------------- presets
+
+test("fade-up starts hidden and 28px low, ends visible and in place", () => {
+  const el = h("h1", { "data-anim": "fade-up" }, "Hi");
+  run([scene(el)], ({ sc }) => {
+    sc.init(0);
+    assert.equal(el.style.opacity, "0");
+    assert.equal(el.style.transform, "translate(0px, 28px)");
+    sc.render(0, 0.6); // default duration
+    assert.equal(el.style.opacity, "1");
+    assert.equal(el.style.transform, "translate(0px, 0px)");
+  });
+});
+
+test("each slide preset moves from the documented side", () => {
+  const els = {
+    "fade-down": h("p", { "data-anim": "fade-down" }),
+    "fade-left": h("p", { "data-anim": "fade-left" }),
+    "fade-right": h("p", { "data-anim": "fade-right" }),
+    "zoom-in": h("p", { "data-anim": "zoom-in" }),
+  };
+  run([scene(...Object.values(els))], ({ sc }) => {
+    sc.init(0);
+    assert.equal(els["fade-down"].style.transform, "translate(0px, -28px)");
+    assert.equal(els["fade-left"].style.transform, "translate(-56px, 0px)");
+    assert.equal(els["fade-right"].style.transform, "translate(56px, 0px)");
+    assert.equal(els["zoom-in"].style.transform, "scale(0.6)");
+    sc.render(0, 10);
+    assert.equal(els["zoom-in"].style.transform, "scale(1)");
+    assert.equal(els["fade-left"].style.opacity, "1");
+  });
+});
+
+test("data-anim-distance overrides the slide distance but keeps the direction", () => {
+  const left = h("p", { "data-anim": "fade-left", "data-anim-distance": "100" });
+  const up = h("p", { "data-anim": "fade-up", "data-anim-distance": "0" });
+  run([scene(left, up)], ({ sc }) => {
+    sc.init(0);
+    assert.equal(left.style.transform, "translate(-100px, 0px)");
+    assert.equal(up.style.transform, "translate(0px, 0px)");
+  });
+});
+
+test("data-anim-base is kept in front of the animated transform", () => {
+  const el = h("p", { "data-anim": "fade-up", "data-anim-base": "translateX(-50%)" });
+  run([scene(el)], ({ sc }) => {
+    sc.init(0);
+    assert.equal(el.style.transform, "translateX(-50%) translate(0px, 28px)");
+    sc.render(0, 1);
+    assert.equal(el.style.transform, "translateX(-50%) translate(0px, 0px)");
+  });
+});
+
+test("an inline element that gets a transform is promoted to inline-block; fade alone leaves it inline", () => {
+  const moved = h("span", { "data-anim": "fade-up" }, computed({ display: "inline" }), "a");
+  const faded = h("span", { "data-anim": "fade" }, computed({ display: "inline" }), "b");
+  run([scene(moved, faded)], ({ sc }) => {
+    sc.init(0);
+    assert.equal(moved.style.display, "inline-block");
+    assert.equal(faded.style.display, undefined);
+  });
+});
+
+// ------------------------------------------------------------------ timing
+
+test("delay and duration map virtual time to progress (linear ease)", () => {
+  const el = h("p", { "data-anim": "fade", "data-anim-delay": "1", "data-anim-duration": "2", "data-anim-ease": "linear" });
+  run([scene(el)], ({ sc }) => {
+    sc.init(0);
+    sc.render(0, 0.5);
+    assert.equal(el.style.opacity, "0", "before the delay nothing moves");
+    sc.render(0, 2);
+    near(el.style.opacity, 0.5, "halfway through");
+    sc.render(0, 3);
+    assert.equal(el.style.opacity, "1");
+    sc.render(0, 99);
+    assert.equal(el.style.opacity, "1", "progress is clamped after the end");
+  });
+});
+
+test("render(i, t) is a pure function of t (seeking backwards restores the earlier frame)", () => {
+  const el = h("p", { "data-anim": "fade-up", "data-anim-ease": "linear" });
+  run([scene(el)], ({ sc }) => {
+    sc.init(0);
+    sc.render(0, 0.3);
+    const at03 = { ...el.style };
+    sc.render(0, 0.6);
+    sc.render(0, 0.3);
+    assert.deepEqual({ ...el.style }, at03);
+  });
+});
+
+test("negative delay is clamped to 0; zero or negative duration is instant at the delay", () => {
+  const neg = h("p", { "data-anim": "fade", "data-anim-delay": "-5", "data-anim-ease": "linear" });
+  const inst = h("p", { "data-anim": "fade", "data-anim-delay": "1", "data-anim-duration": "0" });
+  const negDur = h("p", { "data-anim": "fade", "data-anim-delay": "1", "data-anim-duration": "-3" });
+  run([scene(neg, inst, negDur)], ({ sc }) => {
+    sc.init(0);
+    assert.equal(neg.style.opacity, "0", "clamped delay starts at t=0, not before");
+    sc.render(0, 0.3);
+    near(neg.style.opacity, 0.5);
+    sc.render(0, 0.999);
+    assert.equal(inst.style.opacity, "0");
+    assert.equal(negDur.style.opacity, "0");
+    sc.render(0, 1);
+    assert.equal(inst.style.opacity, "1");
+    assert.equal(negDur.style.opacity, "1");
+  });
+});
+
+test("non-numeric delay/duration fall back to the defaults (0s / 0.6s)", () => {
+  const el = h("p", { "data-anim": "fade", "data-anim-delay": "soon", "data-anim-duration": "long", "data-anim-ease": "linear" });
+  run([scene(el)], ({ sc }) => {
+    sc.init(0);
+    sc.render(0, 0.3);
+    near(el.style.opacity, 0.5);
+  });
+});
+
+test("an unknown ease warns and falls back to outCubic", () => {
+  const el = h("p", { "data-anim": "fade", "data-anim-ease": "bouncy", "data-anim-duration": "1" });
+  run([scene(el)], ({ info, sc }) => {
+    assert.ok(info.warnings.some((w) => /unknown data-anim-ease="bouncy"/.test(w)), info.warnings.join("; "));
+    sc.init(0);
+    sc.render(0, 0.5);
+    near(el.style.opacity, 1 - Math.pow(0.5, 3)); // outCubic(0.5) = 0.875
+  });
+});
+
+// ----------------------------------------------------------------- stagger
+
+test("stagger offsets each direct child by index × step, and nested [data-anim] moves with its child", () => {
+  const inner = h("b", { "data-anim": "fade", "data-anim-ease": "linear", "data-anim-duration": "1" });
+  const kids = [0, 1, 2].map(() => h("div", { "data-anim": "fade", "data-anim-ease": "linear", "data-anim-duration": "1" }));
+  kids[1].children.push(inner);
+  inner.parent = kids[1];
+  const container = h("div", { "data-anim-stagger": "0.5" }, ...kids);
+  run([scene(container)], ({ sc }) => {
+    sc.init(0);
+    sc.render(0, 1);
+    assert.equal(kids[0].style.opacity, "1");
+    near(kids[1].style.opacity, 0.5);
+    near(inner.style.opacity, 0.5, "nested element shares its child's offset");
+    assert.equal(kids[2].style.opacity, "0");
+  });
+});
+
+test("nested stagger: the outer container wins (README limitation)", () => {
+  const deep = [0, 1].map(() => h("i", { "data-anim": "fade", "data-anim-ease": "linear", "data-anim-duration": "1" }));
+  const innerContainer = h("div", { "data-anim-stagger": "10" }, ...deep);
+  const first = h("div", { "data-anim": "fade", "data-anim-ease": "linear", "data-anim-duration": "1" });
+  const outer = h("div", { "data-anim-stagger": "1" }, first, innerContainer);
+  run([scene(outer)], ({ sc }) => {
+    sc.init(0);
+    sc.render(0, 1.5);
+    // both deep elements belong to outer child #1 → delay 1, not 10/20
+    near(deep[0].style.opacity, 0.5);
+    near(deep[1].style.opacity, 0.5);
+  });
+});
+
+test("a scene root can itself carry data-anim and data-anim-stagger", () => {
+  const kids = [0, 1].map(() => h("p", { "data-anim": "fade", "data-anim-ease": "linear", "data-anim-duration": "1" }));
+  const root = h("section", { "data-scene": "", "data-anim": "fade-left", "data-anim-stagger": "1" }, ...kids);
+  run([root], ({ sc }) => {
+    sc.init(0);
+    assert.equal(root.style.transform, "translate(-56px, 0px)");
+    sc.render(0, 1.5);
+    assert.equal(kids[0].style.opacity, "1");
+    near(kids[1].style.opacity, 0.5);
+  });
+});
+
+// ---------------------------------------------------------------- count-up
+
+test("count-up keeps prefix, suffix and decimals, counting from 0", () => {
+  const money = h("b", { "data-anim": "count-up", "data-anim-ease": "linear", "data-anim-duration": "1" }, "$12.50");
+  const pct = h("b", { "data-anim": "count-up", "data-anim-ease": "linear", "data-anim-duration": "1" }, "42%");
+  const neg = h("b", { "data-anim": "count-up", "data-anim-ease": "linear", "data-anim-duration": "1" }, "-8 pts");
+  const ver = h("b", { "data-anim": "count-up", "data-anim-ease": "linear", "data-anim-duration": "1" }, "v2.5 release");
+  run([scene(money, pct, neg, ver)], ({ sc }) => {
+    sc.init(0);
+    assert.equal(money.textContent, "$0.00");
+    assert.equal(pct.textContent, "0%");
+    assert.equal(neg.textContent, "0 pts");
+    assert.equal(ver.textContent, "v0.0 release");
+    sc.render(0, 0.5);
+    assert.equal(money.textContent, "$6.25");
+    assert.equal(pct.textContent, "21%");
+    assert.equal(neg.textContent, "-4 pts");
+    sc.render(0, 1);
+    assert.equal(money.textContent, "$12.50");
+    assert.equal(pct.textContent, "42%");
+    assert.equal(neg.textContent, "-8 pts");
+    assert.equal(ver.textContent, "v2.5 release");
+  });
+});
+
+test("count-up on text without a number leaves the text untouched", () => {
+  const el = h("b", { "data-anim": "count-up" }, "N/A");
+  run([scene(el)], ({ sc }) => {
+    sc.init(0);
+    assert.equal(el.textContent, "N/A");
+    sc.render(0, 1);
+    assert.equal(el.textContent, "N/A");
+  });
+});
+
+test("count-up reads the text once at init, so re-rendering does not compound", () => {
+  const el = h("b", { "data-anim": "count-up", "data-anim-ease": "linear", "data-anim-duration": "1" }, "100");
+  run([scene(el)], ({ sc }) => {
+    sc.init(0);
+    for (const t of [0.5, 1, 0.25, 1]) sc.render(0, t);
+    assert.equal(el.textContent, "100");
+  });
+});
+
+test("SUSPECTED BUG: count-up's last frame drops thousands separators (\"1,234\" ends as \"1234\")", { todo: "engine.mjs:162 rebuilds the final text with toFixed(); the author's formatting is lost on the last frame" }, () => {
+  const el = h("b", { "data-anim": "count-up" }, "1,234");
+  run([scene(el)], ({ sc }) => {
+    sc.init(0);
+    sc.render(0, 10);
+    assert.equal(el.textContent, "1,234");
+  });
+});
+
+test("SUSPECTED BUG: count-up's last frame drops leading zeros (\"007\" ends as \"7\")", { todo: "engine.mjs:162, same cause as the thousands-separator case" }, () => {
+  const el = h("b", { "data-anim": "count-up" }, "007");
+  run([scene(el)], ({ sc }) => {
+    sc.init(0);
+    sc.render(0, 10);
+    assert.equal(el.textContent, "007");
+  });
+});
+
+// ------------------------------------------------------- draw / highlight
+
+test("draw sets stroke-dasharray to the path length and runs the offset to 0", () => {
+  const line = h("path", { "data-anim": "draw", "data-anim-ease": "linear", "data-anim-duration": "1" }, computed({ totalLength: 200 }));
+  run([scene(line)], ({ sc }) => {
+    sc.init(0);
+    assert.equal(line.style.strokeDasharray, "200");
+    assert.equal(line.style.strokeDashoffset, "200");
+    sc.render(0, 0.25);
+    assert.equal(line.style.strokeDashoffset, "150");
+    sc.render(0, 1);
+    assert.equal(line.style.strokeDashoffset, "0");
+  });
+});
+
+test("draw on an element without getTotalLength is a no-op instead of a crash", () => {
+  const div = h("div", { "data-anim": "draw" });
+  run([scene(div)], ({ sc }) => {
+    sc.init(0);
+    sc.render(0, 1);
+    assert.equal(div.style.strokeDashoffset, undefined);
+  });
+});
+
+test("highlight tweens from the computed color to data-anim-color (hex, short hex, rgb space syntax)", () => {
+  const ease = { "data-anim-ease": "linear", "data-anim-duration": "1" };
+  const hex = h("em", { "data-anim": "highlight", "data-anim-color": "#ff0000", ...ease }, computed({ color: "rgb(0, 0, 255)" }));
+  const short = h("em", { "data-anim": "highlight", "data-anim-color": "#0f0", ...ease });
+  const modern = h("em", { "data-anim": "highlight", "data-anim-color": "rgb(10 20 30 / 50%)", ...ease });
+  run([scene(hex, short, modern)], ({ info, sc }) => {
+    assert.deepEqual(info.warnings, []);
+    sc.init(0);
+    assert.equal(hex.style.color, "rgb(0, 0, 255)");
+    sc.render(0, 0.5);
+    assert.equal(hex.style.color, "rgb(128, 0, 128)");
+    sc.render(0, 1);
+    assert.equal(hex.style.color, "rgb(255, 0, 0)");
+    assert.equal(short.style.color, "rgb(0, 255, 0)");
+    assert.equal(modern.style.color, "rgb(10, 20, 30)");
+  });
+});
+
+test("highlight with a missing or invalid color warns and leaves the color alone", () => {
+  const none = h("em", { "data-anim": "highlight" });
+  const named = h("em", { "data-anim": "highlight", "data-anim-color": "red" });
+  const eight = h("em", { "data-anim": "highlight", "data-anim-color": "#ff000080" });
+  run([scene(none, named, eight)], ({ info, sc }) => {
+    const n = info.warnings.filter((w) => /highlight without a valid data-anim-color/.test(w)).length;
+    assert.equal(n, 3, info.warnings.join("; "));
+    sc.init(0);
+    sc.render(0, 1);
+    for (const el of [none, named, eight]) assert.equal(el.style.color, undefined);
+  });
+});
+
+test("SUSPECTED BUG: a malformed hex like \"#1z2z3z\" is half-parsed as rgb(1, 2, 3) instead of rejected", { todo: "engine.mjs:66 uses parseInt, which stops at the first bad digit; the comment on line 68 says invalid hex should be null" }, () => {
+  const el = h("em", { "data-anim": "highlight", "data-anim-color": "#1z2z3z" });
+  run([scene(el)], ({ info }) => {
+    assert.ok(info.warnings.some((w) => /highlight without a valid data-anim-color/.test(w)), "expected a warning for an invalid hex color");
+  });
+});
+
+test("SUSPECTED BUG: percentage rgb() is read as 0-255 numbers (\"rgb(100% 0% 0%)\" becomes rgb(100, 0, 0))", { todo: "engine.mjs:57 parseFloat drops the % sign; valid CSS red ends up dark red" }, () => {
+  const el = h("em", { "data-anim": "highlight", "data-anim-color": "rgb(100% 0% 0%)" });
+  run([scene(el)], ({ sc }) => {
+    sc.init(0);
+    sc.render(0, 10);
+    assert.equal(el.style.color, "rgb(255, 0, 0)");
+  });
+});
+
+// --------------------------------------------------------- rotate / scale
+
+test("data-anim-rotate and data-anim-scale accept \"from to\" and \"from\" forms", () => {
+  const rot = h("p", { "data-anim": "fade", "data-anim-rotate": "9 -1.6" });
+  const rotOne = h("p", { "data-anim": "fade", "data-anim-rotate": "12" });
+  const sc1 = h("p", { "data-anim": "fade", "data-anim-scale": "0.8" });
+  const sc2 = h("p", { "data-anim": "fade", "data-anim-scale": "2 1.5" });
+  run([scene(rot, rotOne, sc1, sc2)], ({ sc }) => {
+    sc.init(0);
+    assert.equal(rot.style.transform, "rotate(9deg)");
+    assert.equal(rotOne.style.transform, "rotate(12deg)");
+    assert.equal(sc1.style.transform, "scale(0.8)");
+    assert.equal(sc2.style.transform, "scale(2)");
+    sc.render(0, 10);
+    near(/rotate\((.+)deg\)/.exec(rot.style.transform)[1], -1.6); // lerp leaves float noise
+    assert.equal(rotOne.style.transform, "rotate(0deg)");
+    assert.equal(sc1.style.transform, "scale(1)");
+    assert.equal(sc2.style.transform, "scale(1.5)");
+  });
+});
+
+test("SUSPECTED BUG: leading whitespace in data-anim-scale shifts the values (\" 0.8\" ends at 80% size)", { todo: "engine.mjs:91 splits without trim(); [\"\", \"0.8\"] is read as from 0 to 0.8" }, () => {
+  const el = h("p", { "data-anim": "fade", "data-anim-scale": " 0.8" });
+  run([scene(el)], ({ sc }) => {
+    sc.init(0);
+    sc.render(0, 10);
+    assert.equal(el.style.transform, "scale(1)");
+  });
+});
+
+test("SUSPECTED BUG: leading whitespace in data-anim-rotate shifts the values (\" 9 -1.6\" ends at 9deg)", { todo: "engine.mjs:87, same cause as data-anim-scale" }, () => {
+  const el = h("p", { "data-anim": "fade", "data-anim-rotate": " 9 -1.6" });
+  run([scene(el)], ({ sc }) => {
+    sc.init(0);
+    sc.render(0, 10);
+    near(/rotate\((.+)deg\)/.exec(el.style.transform)[1], -1.6);
+  });
+});
+
+test("SUSPECTED BUG: a non-numeric data-anim-scale writes scale(NaN) silently, which makes the browser drop the whole transform", { todo: "engine.mjs:90-92 has no validation and no warning; fade-up's slide is lost along with the scale" }, () => {
+  const el = h("p", { "data-anim": "fade-up", "data-anim-scale": "big" });
+  run([scene(el)], ({ info, sc }) => {
+    sc.init(0);
+    const silent = !/NaN/.test(el.style.transform) || info.warnings.length > 0;
+    assert.ok(silent, `transform "${el.style.transform}" with no warning`);
+  });
+});
+
+// ------------------------------------------------- scenes / validation scan
+
+test("scene count, unknown data-anim warnings, and out-of-range indexes", () => {
+  const typo = h("p", { "data-anim": "fade-in" });
+  run([scene(h("p", { "data-anim": "fade" })), scene(typo), h("div", { "data-anim": "nope-outside-scene" })], ({ info, sc }) => {
+    assert.equal(info.scenes, 2);
+    assert.equal(sc.count, 2);
+    assert.deepEqual(info.warnings, ['unknown data-anim="fade-in"'], "elements outside any scene are not scanned");
+    sc.init(1);
+    assert.deepEqual(typo.style, {}, "an unknown preset animates nothing");
+    assert.doesNotThrow(() => sc.init(5));
+    assert.doesNotThrow(() => sc.render(5, 1));
+  });
+});
+
+test("render before init paints nothing for that scene", () => {
+  const el = h("p", { "data-anim": "fade" });
+  run([scene(el)], ({ sc }) => {
+    sc.render(0, 0);
+    assert.deepEqual(el.style, {});
+  });
+});
+
+test("no scenes: the engine reports 0 and does not throw", () => {
+  run([h("div", {}, "just a page")], ({ info }) => {
+    assert.equal(info.scenes, 0);
+  });
+});

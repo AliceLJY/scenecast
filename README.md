@@ -96,10 +96,10 @@ Modifiers (all optional):
 
 | attribute | default | meaning |
 | --- | --- | --- |
-| `data-anim-delay` | `0` | start time within the scene (seconds) |
-| `data-anim-duration` | `0.6` | animation length (seconds) |
+| `data-anim-delay` | `0` | start time within the scene, in seconds (`0.5`, `0.5s` or `500ms`) |
+| `data-anim-duration` | `0.6` | animation length, in seconds (`0.6`, `0.6s` or `600ms`) |
 | `data-anim-ease` | `outCubic` | `linear` / `outQuad` / `outCubic` / `outQuint` / `outBack` |
-| `data-anim-distance` | preset | slide distance in px for `fade-*` |
+| `data-anim-distance` | preset | slide distance in px for `fade-*` (`20` or `20px`) |
 | `data-anim-rotate` | — | extra rotation in deg, `"from to"` e.g. `"9 -1.6"` (works on any preset) |
 | `data-anim-scale` | — | scale endpoints, `"from"` (to `1`) or `"from to"` |
 | `data-anim-color` | — | target color for `highlight` (hex or `rgb()`) |
@@ -107,7 +107,7 @@ Modifiers (all optional):
 
 ### Stagger
 
-Put `data-anim-stagger` on a container; its **direct children** enter in sequence, each offset by the step (seconds). A child and any animated elements inside it move together as one unit:
+Put `data-anim-stagger` on a container; its **direct children** enter in sequence, each offset by the step (seconds; `0.15`, `0.15s` or `150ms`). A child and any animated elements inside it move together as one unit:
 
 ```html
 <div class="cards" data-anim-stagger="0.15">

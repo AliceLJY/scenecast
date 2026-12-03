@@ -96,10 +96,10 @@ await renderHtmlToVideo({ input: "deck.html", output: "out.mp4" });
 
 | 属性 | 默认 | 含义 |
 | --- | --- | --- |
-| `data-anim-delay` | `0` | scene 内的起始时间（秒） |
-| `data-anim-duration` | `0.6` | 动画时长（秒） |
+| `data-anim-delay` | `0` | scene 内的起始时间，单位秒（`0.5`、`0.5s` 或 `500ms`） |
+| `data-anim-duration` | `0.6` | 动画时长，单位秒（`0.6`、`0.6s` 或 `600ms`） |
 | `data-anim-ease` | `outCubic` | `linear` / `outQuad` / `outCubic` / `outQuint` / `outBack` |
-| `data-anim-distance` | 预设值 | `fade-*` 的滑入距离（px） |
+| `data-anim-distance` | 预设值 | `fade-*` 的滑入距离，单位 px（`20` 或 `20px`） |
 | `data-anim-rotate` | — | 额外旋转（度），`"from to"` 如 `"9 -1.6"`（可叠加在任意预设上） |
 | `data-anim-scale` | — | 缩放端点，`"from"`（到 `1`）或 `"from to"` |
 | `data-anim-color` | — | `highlight` 的目标颜色（hex 或 `rgb()`） |
@@ -107,7 +107,7 @@ await renderHtmlToVideo({ input: "deck.html", output: "out.mp4" });
 
 ### 错时入场（stagger）
 
-在容器上加 `data-anim-stagger`，它的**直接子元素**会依次入场，每个按给定步长（秒）错开。一个子元素和它内部的动画元素作为一组一起动：
+在容器上加 `data-anim-stagger`，它的**直接子元素**会依次入场，每个按给定步长（秒，`0.15`、`0.15s` 或 `150ms`）错开。一个子元素和它内部的动画元素作为一组一起动：
 
 ```html
 <div class="cards" data-anim-stagger="0.15">

@@ -15,14 +15,33 @@
 export function installSceneEngine(sceneSelector) {
   const clamp01 = (x) => Math.max(0, Math.min(1, x));
   const lerp = (a, b, e) => a + (b - a) * e;
-  const num = (v, d) => {
-    const n = parseFloat(v);
-    return Number.isFinite(n) ? n : d;
+  // data-anim-delay / -duration / -stagger / -distance: a plain number, or a
+  // number with one unit (s / ms for times, px for distance). Anything else,
+  // trailing text included, reads as null so it can be warned about and replaced
+  // by the default instead of being cut off like parseFloat would ("200ms" -> 200).
+  const NUM = "[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:e[+-]?\\d+)?";
+  const unitNum = (v, units) => {
+    const m = String(v).trim().match(new RegExp(`^(${NUM})(${units})?$`, "i"));
+    if (!m) return null;
+    const n = Number(m[1]);
+    return Number.isFinite(n) ? [n, (m[2] || "").toLowerCase()] : null;
+  };
+  const seconds = (v) => {
+    const r = unitNum(v, "ms|s");
+    return r ? (r[1] === "ms" ? r[0] / 1000 : r[0]) : null;
+  };
+  const pixels = (v) => {
+    const r = unitNum(v, "px");
+    return r ? r[0] : null;
+  };
+  const num = (v, d, read = seconds) => {
+    const n = v == null ? null : read(v);
+    return n == null ? d : n;
   };
   // data-anim* values are read with surrounding whitespace removed.
   const clean = (v) => (v == null ? v : String(v).trim());
-  // True when a numeric attribute is present but has no leading number.
-  const badNum = (v) => v != null && !Number.isFinite(parseFloat(v));
+  // True when a numeric attribute is present but cannot be read.
+  const badNum = (v, read = seconds) => v != null && read(v) == null;
   // Space-separated attribute values ("from to"): surrounding whitespace is
   // ignored and any run of whitespace separates values, so " 0.8", "0.8 " and
   // "9   -1.6" read the same as their trimmed form.
@@ -98,8 +117,8 @@ export function installSceneEngine(sceneSelector) {
     spec.dur = num(el.dataset.animDuration, 0.6); // <= 0 handled at render time (instant)
     spec.ease = clean(el.dataset.animEase) || "outCubic";
     spec.base = clean(el.dataset.animBase) || "";
-    if (el.dataset.animDistance != null && !badNum(el.dataset.animDistance)) {
-      const d = num(el.dataset.animDistance, 0);
+    if (el.dataset.animDistance != null && !badNum(el.dataset.animDistance, pixels)) {
+      const d = num(el.dataset.animDistance, 0, pixels);
       if (spec.x) spec.x = [Math.sign(spec.x[0]) * d, 0];
       if (spec.y) spec.y = [Math.sign(spec.y[0]) * d, 0];
     }
@@ -269,8 +288,8 @@ export function installSceneEngine(sceneSelector) {
         const v = el.dataset[key];
         if (v != null && !pair(v)) warnings.push(`invalid ${name}="${v}" (expected "from" or "from to" numbers; ignored)`);
       }
-      for (const [key, name] of [["animDelay", "data-anim-delay"], ["animDuration", "data-anim-duration"], ["animDistance", "data-anim-distance"]]) {
-        if (badNum(el.dataset[key])) warnings.push(`invalid ${name}="${el.dataset[key]}" (expected a number; using the default)`);
+      for (const [key, name, read, unit] of [["animDelay", "data-anim-delay", seconds, "s or ms"], ["animDuration", "data-anim-duration", seconds, "s or ms"], ["animDistance", "data-anim-distance", pixels, "px"]]) {
+        if (badNum(el.dataset[key], read)) warnings.push(`invalid ${name}="${el.dataset[key]}" (expected a number, optionally with ${unit}; using the default)`);
       }
     }
     const staggerContainers = [
@@ -278,7 +297,7 @@ export function installSceneEngine(sceneSelector) {
       ...scene.querySelectorAll("[data-anim-stagger]"),
     ];
     for (const el of staggerContainers) {
-      if (badNum(el.dataset.animStagger)) warnings.push(`invalid data-anim-stagger="${el.dataset.animStagger}" (expected a number; using the default)`);
+      if (badNum(el.dataset.animStagger)) warnings.push(`invalid data-anim-stagger="${el.dataset.animStagger}" (expected a number, optionally with s or ms; using the default)`);
     }
   }
 

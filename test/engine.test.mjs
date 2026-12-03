@@ -531,10 +531,10 @@ test("an unreadable number in data-anim-delay / -duration / -distance / -stagger
   const container = h("div", { "data-anim-stagger": "x" }, ...kids);
   run([scene(slide, container)], ({ info, sc }) => {
     assert.deepEqual(info.warnings, [
-      'invalid data-anim-delay="soon" (expected a number; using the default)',
-      'invalid data-anim-duration="slow" (expected a number; using the default)',
-      'invalid data-anim-distance="far" (expected a number; using the default)',
-      'invalid data-anim-stagger="x" (expected a number; using the default)',
+      'invalid data-anim-delay="soon" (expected a number, optionally with s or ms; using the default)',
+      'invalid data-anim-duration="slow" (expected a number, optionally with s or ms; using the default)',
+      'invalid data-anim-distance="far" (expected a number, optionally with px; using the default)',
+      'invalid data-anim-stagger="x" (expected a number, optionally with s or ms; using the default)',
     ]);
     sc.init(0);
     assert.equal(slide.style.transform, "translate(0px, 28px)", "preset distance, not 0");
@@ -543,6 +543,53 @@ test("an unreadable number in data-anim-delay / -duration / -distance / -stagger
     sc.render(0, 0.5);
     assert.equal(kids[0].style.opacity, "0.5");
     assert.equal(kids[1].style.opacity, "0.4", "default stagger step 0.1");
+  });
+});
+
+test("delay / duration / stagger take plain seconds or an s / ms unit; distance takes plain px or a px unit", () => {
+  const ms = h("p", { "data-anim": "fade", "data-anim-ease": "linear", "data-anim-delay": "200ms", "data-anim-duration": " 500ms " });
+  const sec = h("p", { "data-anim": "fade", "data-anim-ease": "linear", "data-anim-delay": "0.5s", "data-anim-duration": "1.5s" });
+  const plain = h("p", { "data-anim": "fade", "data-anim-ease": "linear", "data-anim-delay": "1e-1", "data-anim-duration": ".5" });
+  const px = h("p", { "data-anim": "fade-left", "data-anim-distance": "20px" });
+  const kids = [h("p", { "data-anim": "fade", "data-anim-ease": "linear", "data-anim-duration": "1" }), h("p", { "data-anim": "fade", "data-anim-ease": "linear", "data-anim-duration": "1" })];
+  const container = h("div", { "data-anim-stagger": "250ms" }, ...kids);
+  run([scene(ms, sec, plain, px, container)], ({ info, sc }) => {
+    assert.deepEqual(info.warnings, []);
+    sc.init(0);
+    assert.equal(px.style.transform, "translate(-20px, 0px)");
+    sc.render(0, 0.45); // ms: starts at 0.2 s, lasts 0.5 s -> 0.25 / 0.5
+    near(ms.style.opacity, 0.5, "200ms delay + 500ms duration");
+    near(sec.style.opacity, 0, "0.5s delay not reached yet");
+    sc.render(0, 1.0); // sec: (1.0 - 0.5) / 1.5
+    near(sec.style.opacity, 1 / 3, "0.5s delay + 1.5s duration");
+    near(plain.style.opacity, 1, "plain numbers still mean seconds");
+    sc.render(0, 0.5);
+    near(kids[0].style.opacity, 0.5);
+    near(kids[1].style.opacity, 0.25, "250ms stagger step");
+  });
+});
+
+test("a unit or trailing text on delay / duration / stagger / distance is not silently cut off: it warns and uses the default", () => {
+  const bad = [
+    h("p", { "data-anim": "fade-up", "data-anim-delay": "2x" }),
+    h("p", { "data-anim": "fade-up", "data-anim-duration": "1.5em" }),
+    h("p", { "data-anim": "fade-up", "data-anim-delay": "10 20" }),
+    h("p", { "data-anim": "fade-up", "data-anim-distance": "10 20" }),
+    h("p", { "data-anim": "fade-up", "data-anim-distance": "2s" }),
+    h("p", { "data-anim": "fade-up", "data-anim-duration": "20px" }),
+    h("p", { "data-anim": "fade-up", "data-anim-delay": "0x10" }),
+    h("p", { "data-anim": "fade-up", "data-anim-duration": "1,5" }),
+    h("p", { "data-anim": "fade-up", "data-anim-delay": "1e999" }),
+  ];
+  const container = h("div", { "data-anim-stagger": "0.2s 0.3s" }, h("p", { "data-anim": "fade-up" }));
+  run([scene(...bad, container)], ({ info, sc }) => {
+    assert.equal(info.warnings.length, bad.length + 1, info.warnings.join(" | "));
+    for (const w of info.warnings) assert.match(w, /^invalid data-anim-(delay|duration|distance|stagger)="[^"]*" \(expected a number.*; using the default\)$/);
+    sc.init(0);
+    // defaults: delay 0, duration 0.6, preset distance 28
+    for (const el of bad) assert.equal(el.style.transform, "translate(0px, 28px)");
+    sc.render(0, 0.6);
+    for (const el of bad) assert.equal(el.style.opacity, "1", "default delay 0 + default duration 0.6, not 2 s / 200 s / instant");
   });
 });
 

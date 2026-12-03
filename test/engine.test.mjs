@@ -243,7 +243,7 @@ test("count-up reads the text once at init, so re-rendering does not compound", 
   });
 });
 
-test("SUSPECTED BUG: count-up's last frame drops thousands separators (\"1,234\" ends as \"1234\")", { todo: "engine.mjs:162 rebuilds the final text with toFixed(); the author's formatting is lost on the last frame" }, () => {
+test("count-up's last frame shows the original text, thousands separators included (\"1,234\" ends as \"1,234\")", () => {
   const el = h("b", { "data-anim": "count-up" }, "1,234");
   run([scene(el)], ({ sc }) => {
     sc.init(0);
@@ -252,12 +252,28 @@ test("SUSPECTED BUG: count-up's last frame drops thousands separators (\"1,234\"
   });
 });
 
-test("SUSPECTED BUG: count-up's last frame drops leading zeros (\"007\" ends as \"7\")", { todo: "engine.mjs:162, same cause as the thousands-separator case" }, () => {
+test("count-up's last frame shows the original text, leading zeros included (\"007\" ends as \"007\")", () => {
   const el = h("b", { "data-anim": "count-up" }, "007");
   run([scene(el)], ({ sc }) => {
     sc.init(0);
     sc.render(0, 10);
     assert.equal(el.textContent, "007");
+  });
+});
+
+test("count-up drops separators only while counting, restores them on the last frame, and counts again when seeking back", () => {
+  const el = h("b", { "data-anim": "count-up", "data-anim-ease": "linear", "data-anim-duration": "1" }, "$1,234.50 USD");
+  const back = h("b", { "data-anim": "count-up", "data-anim-ease": "outBack", "data-anim-duration": "1" }, "12,000");
+  run([scene(el, back)], ({ sc }) => {
+    sc.init(0);
+    assert.equal(el.textContent, "$0.00 USD");
+    sc.render(0, 0.5);
+    assert.equal(el.textContent, "$617.25 USD");
+    sc.render(0, 1);
+    assert.equal(el.textContent, "$1,234.50 USD");
+    assert.equal(back.textContent, "12,000", "an overshooting ease still ends on the original text");
+    sc.render(0, 0.5);
+    assert.equal(el.textContent, "$617.25 USD");
   });
 });
 

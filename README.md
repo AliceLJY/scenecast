@@ -146,7 +146,7 @@ A runnable example lives in [`demo/demo.html`](demo/demo.html); `npm run demo` r
 - **Nested `data-anim-stagger` is not supported** — the outermost container wins.
 - **Dead-frame warning.** If a scene declares `data-anim` but every captured frame of that scene is identical, scenecast prints a warning ("the animation may not be running") instead of silently handing you a still video.
 - **`data-anim-base` is manual.** If an element already has a CSS transform you want to keep, repeat it there.
-- **count-up** reads the element's final text. It handles integers, decimals, and a leading unit/sign, but not arbitrary formats; thousands separators are dropped while counting.
+- **count-up** reads the element's final text. It handles integers, decimals, and a leading unit/sign, but not arbitrary formats; thousands separators (and leading zeros) are dropped while counting, and the last frame shows the original text exactly, so `1,234` ends as `1,234`.
 
 ## Requirements
 

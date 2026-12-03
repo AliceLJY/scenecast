@@ -120,6 +120,7 @@ export function installSceneEngine(sceneSelector) {
         const numStr = m[2].replace(/,/g, "");
         const dot = numStr.indexOf(".");
         meta.set(el, {
+          original: el.textContent, // shown as-is on the last frame
           prefix: m[1],
           target: parseFloat(numStr),
           decimals: dot >= 0 ? numStr.length - dot - 1 : 0,
@@ -143,7 +144,9 @@ export function installSceneEngine(sceneSelector) {
     }
   };
 
-  const applyEl = (el, spec, e) => {
+  // e is the eased progress; done is true once the animation has finished
+  // (p >= 1), which count-up uses to restore the author's own text.
+  const applyEl = (el, spec, e, done) => {
     if (spec.opacity) el.style.opacity = String(lerp(spec.opacity[0], spec.opacity[1], e));
     const tf = [];
     if (spec.base) tf.push(spec.base);
@@ -172,8 +175,15 @@ export function installSceneEngine(sceneSelector) {
     if (spec.count) {
       const m = meta.get(el);
       if (m && !m.static) {
-        const v = lerp(0, m.target, e);
-        el.textContent = `${m.prefix}${v.toFixed(m.decimals)}${m.suffix}`;
+        // While counting, the number is rebuilt with toFixed() (thousands
+        // separators and leading zeros are dropped); the last frame shows the
+        // original text exactly, so "1,234" ends as "1,234" and "007" as "007".
+        if (done) {
+          el.textContent = m.original;
+        } else {
+          const v = lerp(0, m.target, e);
+          el.textContent = `${m.prefix}${v.toFixed(m.decimals)}${m.suffix}`;
+        }
       }
     }
     if (spec.draw) {
@@ -232,7 +242,7 @@ export function installSceneEngine(sceneSelector) {
       // dur <= 0 => instant: fully applied once t reaches start
       const p = spec.dur > 0 ? clamp01((t - start) / spec.dur) : (t >= start ? 1 : 0);
       const e = (EASES[spec.ease] || EASES.outCubic)(p);
-      applyEl(el, spec, e);
+      applyEl(el, spec, e, p >= 1);
     }
   };
 

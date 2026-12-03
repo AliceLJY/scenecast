@@ -349,7 +349,7 @@ test("renderHtmlToVideo: an ffmpeg failure rejects and cleans up", async () => {
   assert.deepEqual((await fs.readdir(tmp)).filter((n) => n.startsWith(".scenecast-")), []);
 });
 
-test("SUSPECTED BUG: an option passed as undefined replaces the default instead of using it", { todo: "index.mjs:28 spreads options over DEFAULTS, so { fps: undefined } (common when forwarding optional settings) throws \"fps must be finite and > 0 (got undefined)\"" }, async () => {
+test("renderHtmlToVideo: an option passed as undefined uses the default instead of replacing it", async () => {
   setFakeChromium(createFakeChromium({ body: deck(animatedScene()) }));
   const input = await writeInput();
   const r = await renderHtmlToVideo({ ...renderDefaults, input, output: path.join(tmp, "out.mp4"), fps: undefined, sceneSelector: undefined });

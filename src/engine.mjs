@@ -76,16 +76,16 @@ export function installSceneEngine(sceneSelector) {
       if (parts.length >= 3) return [parts[0], parts[1], parts[2]];
       return null;
     }
-    const hex = s.replace("#", "");
-    if (hex.length === 3 || hex.length === 6) {
-      const step = hex.length / 3;
-      const out = [0, 1, 2].map((i) => {
-        const part = hex.substr(i * step, step);
-        return parseInt(step === 1 ? part + part : part, 16);
-      });
-      return out.some(Number.isNaN) ? null : out; // invalid hex -> null (so highlight warns / no-ops)
-    }
-    return null;
+    // Every digit must be hex: parseInt alone stops at the first bad digit and
+    // would read "#1z2z3z" as rgb(1, 2, 3). Invalid hex -> null (highlight warns / no-ops).
+    const hexMatch = s.match(/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i);
+    if (!hexMatch) return null;
+    const hex = hexMatch[1];
+    const step = hex.length / 3;
+    return [0, 1, 2].map((i) => {
+      const part = hex.substr(i * step, step);
+      return parseInt(step === 1 ? part + part : part, 16);
+    });
   };
 
   const specOf = (el) => {

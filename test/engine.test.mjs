@@ -332,10 +332,24 @@ test("highlight with a missing or invalid color warns and leaves the color alone
   });
 });
 
-test("SUSPECTED BUG: a malformed hex like \"#1z2z3z\" is half-parsed as rgb(1, 2, 3) instead of rejected", { todo: "engine.mjs:66 uses parseInt, which stops at the first bad digit; the comment on line 68 says invalid hex should be null" }, () => {
+test("a malformed hex like \"#1z2z3z\" is rejected with a warning instead of half-parsed as rgb(1, 2, 3)", () => {
   const el = h("em", { "data-anim": "highlight", "data-anim-color": "#1z2z3z" });
   run([scene(el)], ({ info }) => {
     assert.ok(info.warnings.some((w) => /highlight without a valid data-anim-color/.test(w)), "expected a warning for an invalid hex color");
+  });
+});
+
+test("hex colors: every digit must be hex, with or without #, upper or lower case", () => {
+  const ease = { "data-anim-duration": "0" };
+  const bad = ["#12g", "#ff00zz", "#fff0", "##fff"].map((c) => h("em", { "data-anim": "highlight", "data-anim-color": c, ...ease }));
+  const upper = h("em", { "data-anim": "highlight", "data-anim-color": "#FF8000", ...ease });
+  const bare = h("em", { "data-anim": "highlight", "data-anim-color": "0f0", ...ease });
+  run([scene(...bad, upper, bare)], ({ info, sc }) => {
+    assert.equal(info.warnings.filter((w) => /highlight without a valid data-anim-color/.test(w)).length, 4, info.warnings.join("; "));
+    sc.init(0);
+    for (const el of bad) assert.equal(el.style.color, undefined);
+    assert.equal(upper.style.color, "rgb(255, 128, 0)");
+    assert.equal(bare.style.color, "rgb(0, 255, 0)");
   });
 });
 

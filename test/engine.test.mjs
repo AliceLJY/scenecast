@@ -277,6 +277,41 @@ test("count-up drops separators only while counting, restores them on the last f
   });
 });
 
+test("count-up ends on the original text even when the animation fills the scene exactly (float rounding must not matter)", () => {
+  // (t - delay) / duration lands on 0.9999999999999998 for these, so a bare p >= 1 check misses the last frame
+  const cases = [
+    { delay: "0.05", dur: "0.55", t: 0.6 },
+    { delay: "0.05", dur: "0.65", t: 0.7 },
+    { delay: "0.05", dur: "0.8", t: 0.85 },
+  ];
+  const els = cases.map((c) => h("b", { "data-anim": "count-up", "data-anim-delay": c.delay, "data-anim-duration": c.dur }, "1,234"));
+  // stagger: the 4th child starts at 3 * 0.2 = 0.6000000000000001
+  const kids = [0, 1, 2, 3].map(() => h("b", { "data-anim": "count-up" }, "1,234"));
+  const container = h("div", { "data-anim-stagger": "0.2" }, ...kids);
+  run([scene(...els, container)], ({ sc }) => {
+    sc.init(0);
+    cases.forEach((c, i) => {
+      const p = (c.t - Number(c.delay)) / Number(c.dur);
+      assert.ok(p < 1, `precondition: float progress is below 1 (${p})`);
+      sc.render(0, c.t);
+      assert.equal(els[i].textContent, "1,234", `delay ${c.delay}, duration ${c.dur}, t ${c.t}`);
+    });
+    sc.render(0, 1.2);
+    assert.equal(kids[3].textContent, "1,234", "4th stagger child ends exactly at 1.2");
+  });
+});
+
+test("count-up's last frame writes back the original text itself, surrounding whitespace included", () => {
+  const el = h("b", { "data-anim": "count-up" }, "\n  1,234\n");
+  run([scene(el)], ({ sc }) => {
+    sc.init(0);
+    sc.render(0, 0.3);
+    assert.equal(el.textContent, "1080");
+    sc.render(0, 10);
+    assert.equal(el.textContent, "\n  1,234\n");
+  });
+});
+
 // ------------------------------------------------------- draw / highlight
 
 test("draw sets stroke-dasharray to the path length and runs the offset to 0", () => {

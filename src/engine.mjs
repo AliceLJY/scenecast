@@ -245,7 +245,8 @@ export function installSceneEngine(sceneSelector) {
       // dur <= 0 => instant: fully applied once t reaches start
       const p = spec.dur > 0 ? clamp01((t - start) / spec.dur) : (t >= start ? 1 : 0);
       const e = (EASES[spec.ease] || EASES.outCubic)(p);
-      applyEl(el, spec, e, p >= 1);
+      // tolerance: (t - start) / dur can land a hair under 1 when the animation ends exactly at t
+      applyEl(el, spec, e, p >= 1 - 1e-9);
     }
   };
 

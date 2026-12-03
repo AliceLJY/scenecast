@@ -256,7 +256,7 @@ test("renderHtmlToVideo: a caller workDir keeps its other files; only workDir/fr
   await assert.rejects(fs.access(path.join(workDir, "frames")), { code: "ENOENT" });
 });
 
-test("SUSPECTED BUG: a caller workDir that already has a frames/ folder loses its contents without warning", { todo: "index.mjs:50 and :95 rm -rf workDir/frames before and after the render; maybe intended, but a library caller who points workDir at an existing folder loses files" }, async () => {
+test("SUSPECTED BUG: a caller workDir that already has a frames/ folder loses its contents without warning", { todo: "kept on purpose (design trade-off, workDir is not exposed by the CLI): index.mjs:53 and :98 rm -rf workDir/frames before and after the render, so a library caller who points workDir at an existing folder loses its frames/ contents" }, async () => {
   setFakeChromium(createFakeChromium({ body: deck(animatedScene()) }));
   const input = await writeInput();
   const workDir = path.join(tmp, "caller-work");

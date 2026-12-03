@@ -96,18 +96,20 @@ Modifiers (all optional):
 
 | attribute | default | meaning |
 | --- | --- | --- |
-| `data-anim-delay` | `0` | start time within the scene (seconds) |
-| `data-anim-duration` | `0.6` | animation length (seconds) |
+| `data-anim-delay` | `0` | start time within the scene, in seconds (`0.5`, `0.5s` or `500ms`) |
+| `data-anim-duration` | `0.6` | animation length, in seconds (`0.6`, `0.6s` or `600ms`) |
 | `data-anim-ease` | `outCubic` | `linear` / `outQuad` / `outCubic` / `outQuint` / `outBack` |
-| `data-anim-distance` | preset | slide distance in px for `fade-*` |
+| `data-anim-distance` | preset | slide distance in px for `fade-*` (`20` or `20px`) |
 | `data-anim-rotate` | — | extra rotation in deg, `"from to"` e.g. `"9 -1.6"` (works on any preset) |
 | `data-anim-scale` | — | scale endpoints, `"from"` (to `1`) or `"from to"` |
 | `data-anim-color` | — | target color for `highlight` (hex or `rgb()`) |
 | `data-anim-base` | — | a transform to keep, e.g. `translateX(-50%)` |
 
+A numeric attribute whose value can't be read (e.g. `data-anim-duration="slow"`) prints a warning and falls back to the default (or the preset, for `data-anim-distance`). To turn the slide distance off, write `0`: an empty value or `none` no longer means "no slide".
+
 ### Stagger
 
-Put `data-anim-stagger` on a container; its **direct children** enter in sequence, each offset by the step (seconds). A child and any animated elements inside it move together as one unit:
+Put `data-anim-stagger` on a container; its **direct children** enter in sequence, each offset by the step (seconds; `0.15`, `0.15s` or `150ms`). A child and any animated elements inside it move together as one unit:
 
 ```html
 <div class="cards" data-anim-stagger="0.15">
@@ -146,7 +148,7 @@ A runnable example lives in [`demo/demo.html`](demo/demo.html); `npm run demo` r
 - **Nested `data-anim-stagger` is not supported** — the outermost container wins.
 - **Dead-frame warning.** If a scene declares `data-anim` but every captured frame of that scene is identical, scenecast prints a warning ("the animation may not be running") instead of silently handing you a still video.
 - **`data-anim-base` is manual.** If an element already has a CSS transform you want to keep, repeat it there.
-- **count-up** reads the element's final text. It handles integers, decimals, and a leading unit/sign, but not arbitrary formats; thousands separators are dropped while counting.
+- **count-up** reads the element's final text. It handles integers, decimals, and a leading unit/sign, but not arbitrary formats; thousands separators (and leading zeros) are dropped while counting, and the last frame shows the original text exactly, so `1,234` ends as `1,234`.
 
 ## Requirements
 

@@ -15,9 +15,46 @@
 export function installSceneEngine(sceneSelector) {
   const clamp01 = (x) => Math.max(0, Math.min(1, x));
   const lerp = (a, b, e) => a + (b - a) * e;
-  const num = (v, d) => {
-    const n = parseFloat(v);
-    return Number.isFinite(n) ? n : d;
+  // data-anim-delay / -duration / -stagger / -distance: a plain number, or a
+  // number with one unit (s / ms for times, px for distance). Anything else,
+  // trailing text included, reads as null so it can be warned about and replaced
+  // by the default instead of being cut off like parseFloat would ("200ms" -> 200).
+  const NUM = "[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:e[+-]?\\d+)?";
+  const unitNum = (v, units) => {
+    const m = String(v).trim().match(new RegExp(`^(${NUM})(${units})?$`, "i"));
+    if (!m) return null;
+    const n = Number(m[1]);
+    return Number.isFinite(n) ? [n, (m[2] || "").toLowerCase()] : null;
+  };
+  const seconds = (v) => {
+    const r = unitNum(v, "ms|s");
+    return r ? (r[1] === "ms" ? r[0] / 1000 : r[0]) : null;
+  };
+  const pixels = (v) => {
+    const r = unitNum(v, "px");
+    return r ? r[0] : null;
+  };
+  const num = (v, d, read = seconds) => {
+    const n = v == null ? null : read(v);
+    return n == null ? d : n;
+  };
+  // data-anim* values are read with surrounding whitespace removed.
+  const clean = (v) => (v == null ? v : String(v).trim());
+  // True when a numeric attribute is present but cannot be read.
+  const badNum = (v, read = seconds) => v != null && read(v) == null;
+  // Space-separated attribute values ("from to"): surrounding whitespace is
+  // ignored and any run of whitespace separates values, so " 0.8", "0.8 " and
+  // "9   -1.6" read the same as their trimmed form.
+  const words = (v) => {
+    const s = String(v).trim();
+    return s ? s.split(/\s+/) : [];
+  };
+  // data-anim-rotate / data-anim-scale: "from" or "from to" numbers. Anything
+  // else is null; the scan below warns about it and specOf ignores it, so the
+  // element keeps its preset's value instead of animating to NaN or 0.
+  const pair = (v) => {
+    const p = words(v).map(Number);
+    return p.length >= 1 && p.length <= 2 && p.every(Number.isFinite) ? p : null;
   };
 
   const EASES = {
@@ -48,49 +85,48 @@ export function installSceneEngine(sceneSelector) {
 
   const warnings = [];
 
-  // Accepts rgb()/rgba() (comma or modern space syntax) and #rgb / #rrggbb.
+  // Accepts rgb()/rgba() (comma or modern space syntax, numbers or percentages)
+  // and #rgb / #rrggbb.
   const parseColor = (str) => {
     if (!str) return null;
     const s = str.trim();
     const rgb = s.match(/rgba?\(([^)]+)\)/i);
     if (rgb) {
-      const parts = rgb[1].split(/[\s,/]+/).map(parseFloat).filter((n) => !Number.isNaN(n));
+      // A channel may be a number (0-255) or a percentage (100% = 255).
+      const channel = (tok) => (tok.endsWith("%") ? (parseFloat(tok) * 255) / 100 : parseFloat(tok));
+      const parts = rgb[1].trim().split(/[\s,/]+/).map(channel).filter((n) => !Number.isNaN(n));
       if (parts.length >= 3) return [parts[0], parts[1], parts[2]];
       return null;
     }
-    const hex = s.replace("#", "");
-    if (hex.length === 3 || hex.length === 6) {
-      const step = hex.length / 3;
-      const out = [0, 1, 2].map((i) => {
-        const part = hex.substr(i * step, step);
-        return parseInt(step === 1 ? part + part : part, 16);
-      });
-      return out.some(Number.isNaN) ? null : out; // invalid hex -> null (so highlight warns / no-ops)
-    }
-    return null;
+    // Every digit must be hex: parseInt alone stops at the first bad digit and
+    // would read "#1z2z3z" as rgb(1, 2, 3). Invalid hex -> null (highlight warns / no-ops).
+    const hexMatch = s.match(/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i);
+    if (!hexMatch) return null;
+    const hex = hexMatch[1];
+    const step = hex.length / 3;
+    return [0, 1, 2].map((i) => {
+      const part = hex.substr(i * step, step);
+      return parseInt(step === 1 ? part + part : part, 16);
+    });
   };
 
   const specOf = (el) => {
-    const preset = PRESETS[el.dataset.anim] || {};
+    const preset = PRESETS[clean(el.dataset.anim)] || {};
     const spec = { ...preset };
     spec.delay = Math.max(0, num(el.dataset.animDelay, 0));
     spec.dur = num(el.dataset.animDuration, 0.6); // <= 0 handled at render time (instant)
-    spec.ease = el.dataset.animEase || "outCubic";
-    spec.base = el.dataset.animBase || "";
-    if (el.dataset.animDistance != null) {
-      const d = num(el.dataset.animDistance, 0);
+    spec.ease = clean(el.dataset.animEase) || "outCubic";
+    spec.base = clean(el.dataset.animBase) || "";
+    if (el.dataset.animDistance != null && !badNum(el.dataset.animDistance, pixels)) {
+      const d = num(el.dataset.animDistance, 0, pixels);
       if (spec.x) spec.x = [Math.sign(spec.x[0]) * d, 0];
       if (spec.y) spec.y = [Math.sign(spec.y[0]) * d, 0];
     }
     // optional extra channels, usable on top of any preset
-    if (el.dataset.animRotate != null) {
-      const p = el.dataset.animRotate.split(/\s+/).map(Number);
-      spec.rotate = p.length >= 2 ? [p[0], p[1]] : [p[0] || 0, 0];
-    }
-    if (el.dataset.animScale != null) {
-      const p = el.dataset.animScale.split(/\s+/).map(Number);
-      spec.scale = p.length >= 2 ? [p[0], p[1]] : [p[0], 1];
-    }
+    const rotate = el.dataset.animRotate != null ? pair(el.dataset.animRotate) : null;
+    if (rotate) spec.rotate = rotate.length === 2 ? rotate : [rotate[0], 0];
+    const scale = el.dataset.animScale != null ? pair(el.dataset.animScale) : null;
+    if (scale) spec.scale = scale.length === 2 ? scale : [scale[0], 1];
     return spec;
   };
 
@@ -106,6 +142,7 @@ export function installSceneEngine(sceneSelector) {
         const numStr = m[2].replace(/,/g, "");
         const dot = numStr.indexOf(".");
         meta.set(el, {
+          original: el.textContent, // shown as-is on the last frame
           prefix: m[1],
           target: parseFloat(numStr),
           decimals: dot >= 0 ? numStr.length - dot - 1 : 0,
@@ -129,7 +166,9 @@ export function installSceneEngine(sceneSelector) {
     }
   };
 
-  const applyEl = (el, spec, e) => {
+  // e is the eased progress; done is true once the animation has finished
+  // (p >= 1), which count-up uses to restore the author's own text.
+  const applyEl = (el, spec, e, done) => {
     if (spec.opacity) el.style.opacity = String(lerp(spec.opacity[0], spec.opacity[1], e));
     const tf = [];
     if (spec.base) tf.push(spec.base);
@@ -158,8 +197,15 @@ export function installSceneEngine(sceneSelector) {
     if (spec.count) {
       const m = meta.get(el);
       if (m && !m.static) {
-        const v = lerp(0, m.target, e);
-        el.textContent = `${m.prefix}${v.toFixed(m.decimals)}${m.suffix}`;
+        // While counting, the number is rebuilt with toFixed() (thousands
+        // separators and leading zeros are dropped); the last frame shows the
+        // original text exactly, so "1,234" ends as "1,234" and "007" as "007".
+        if (done) {
+          el.textContent = m.original;
+        } else {
+          const v = lerp(0, m.target, e);
+          el.textContent = `${m.prefix}${v.toFixed(m.decimals)}${m.suffix}`;
+        }
       }
     }
     if (spec.draw) {
@@ -218,7 +264,8 @@ export function installSceneEngine(sceneSelector) {
       // dur <= 0 => instant: fully applied once t reaches start
       const p = spec.dur > 0 ? clamp01((t - start) / spec.dur) : (t >= start ? 1 : 0);
       const e = (EASES[spec.ease] || EASES.outCubic)(p);
-      applyEl(el, spec, e);
+      // tolerance: (t - start) / dur can land a hair under 1 when the animation ends exactly at t
+      applyEl(el, spec, e, p >= 1 - 1e-9);
     }
   };
 
@@ -229,13 +276,28 @@ export function installSceneEngine(sceneSelector) {
       ...scene.querySelectorAll("[data-anim]"),
     ];
     for (const el of animatedElements) {
-      if (!PRESETS[el.dataset.anim]) warnings.push(`unknown data-anim="${el.dataset.anim}"`);
-      if (el.dataset.animEase && !EASES[el.dataset.animEase]) {
+      const anim = clean(el.dataset.anim);
+      if (!PRESETS[anim]) warnings.push(`unknown data-anim="${el.dataset.anim}"`);
+      if (clean(el.dataset.animEase) && !EASES[clean(el.dataset.animEase)]) {
         warnings.push(`unknown data-anim-ease="${el.dataset.animEase}" (falling back to outCubic)`);
       }
-      if (el.dataset.anim === "highlight" && !parseColor(el.dataset.animColor)) {
+      if (anim === "highlight" && !parseColor(el.dataset.animColor)) {
         warnings.push(`highlight without a valid data-anim-color is a no-op`);
       }
+      for (const [key, name] of [["animScale", "data-anim-scale"], ["animRotate", "data-anim-rotate"]]) {
+        const v = el.dataset[key];
+        if (v != null && !pair(v)) warnings.push(`invalid ${name}="${v}" (expected "from" or "from to" numbers; ignored)`);
+      }
+      for (const [key, name, read, unit] of [["animDelay", "data-anim-delay", seconds, "s or ms"], ["animDuration", "data-anim-duration", seconds, "s or ms"], ["animDistance", "data-anim-distance", pixels, "px"]]) {
+        if (badNum(el.dataset[key], read)) warnings.push(`invalid ${name}="${el.dataset[key]}" (expected a number, optionally with ${unit}; using the default)`);
+      }
+    }
+    const staggerContainers = [
+      ...(scene.matches("[data-anim-stagger]") ? [scene] : []),
+      ...scene.querySelectorAll("[data-anim-stagger]"),
+    ];
+    for (const el of staggerContainers) {
+      if (badNum(el.dataset.animStagger)) warnings.push(`invalid data-anim-stagger="${el.dataset.animStagger}" (expected a number, optionally with s or ms; using the default)`);
     }
   }
 

@@ -25,7 +25,10 @@ function isPositiveFinite(value) {
 }
 
 export async function renderHtmlToVideo(options) {
-  const o = { ...DEFAULTS, ...options };
+  // An option set to undefined (common when forwarding optional settings) means
+  // "not given": it keeps the default instead of overwriting it.
+  const given = Object.fromEntries(Object.entries(options ?? {}).filter(([, v]) => v !== undefined));
+  const o = { ...DEFAULTS, ...given };
   if (!o.input) throw new Error("renderHtmlToVideo: missing input");
   if (!o.output) throw new Error("renderHtmlToVideo: missing output");
   if (!isPositiveFinite(o.fps)) throw new Error(`renderHtmlToVideo: fps must be finite and > 0 (got ${o.fps})`);
